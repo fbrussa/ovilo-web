@@ -28,6 +28,13 @@ const APP_STORE_URL = 'https://apps.apple.com/app/apple-store/id6834930963?pt=35
 // Con `null`, la app está publicada sin reserva.
 const RELEASE = '2026-12-16T08:00:00Z';
 
+// El id de la app en la App Store, sacado de `APP_STORE_URL`. Lo usan el banner inteligente de Safari
+// (`apple-itunes-app`) y los datos estructurados. `null` mientras no hay ficha.
+export const appStoreId = (store = APP_STORE_URL) => {
+  const m = store && /\/id(\d+)/.exec(store);
+  return m ? m[1] : null;
+};
+
 // El token de campaña del botón del sitio: separa en App Analytics lo que viene del sitio de lo que
 // viene de compartir (`ct=share-<juego>`, que pone `s/`).
 const SITE_CAMPAIGN = 'web';
@@ -305,9 +312,31 @@ export const releasedScript = (release) =>
 // El link del botón del sitio: el de la tienda con su token de campaña.
 export const siteStoreUrl = (store) => store + (store.indexOf('?') < 0 ? '?' : '&') + 'ct=' + SITE_CAMPAIGN;
 
+// Datos estructurados (schema.org MobileApplication) para que los buscadores entiendan que la página es
+// la de una app de iPhone gratis con compras. Sin calificación: no se inventa.
+export function jsonLd(t, appId) {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'MobileApplication',
+    name: 'Ovilo',
+    url: `https://ovilo.app/${t.lang === 'es' ? 'es/' : ''}`,
+    description: t.description,
+    inLanguage: t.lang,
+    operatingSystem: 'iOS',
+    applicationCategory: 'GameApplication',
+    applicationSubCategory: t.lang === 'es' ? 'Juegos de palabras' : 'Word games',
+    image: 'https://ovilo.app/assets/img/icon-256.png',
+    installUrl: `https://apps.apple.com/app/id${appId}`,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  };
+  // `<` escapado: el JSON va dentro de un <script>.
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
 function page(t, { store = APP_STORE_URL, release = RELEASE, now = Date.now() } = {}) {
   const b = t.base;
   const pre = inPreorder(store, release, now);
+  const appId = appStoreId(store);
   const day = pre ? releaseDay(t.lang, release) : '';
   const badge = `<img class="badge" src="${b}assets/img/app-store-badge-${t.lang}.svg" width="150" height="50" alt="${esc(t.badgeAlt)}">`;
   const cta = store
@@ -352,7 +381,12 @@ function page(t, { store = APP_STORE_URL, release = RELEASE, now = Date.now() } 
 <link rel="alternate" hreflang="en" href="https://ovilo.app/">
 <link rel="alternate" hreflang="es" href="https://ovilo.app/es/">
 <link rel="alternate" hreflang="x-default" href="https://ovilo.app/">
+<link rel="canonical" href="https://ovilo.app/${t.lang === 'es' ? 'es/' : ''}">${appId ? `
+<meta name="apple-itunes-app" content="app-id=${appId}">` : ''}
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Ovilo">
+<meta property="og:url" content="https://ovilo.app/${t.lang === 'es' ? 'es/' : ''}">
+<meta property="og:locale" content="${t.lang === 'es' ? 'es_ES' : 'en_US'}">
 <meta property="og:title" content="${esc(t.title)}">
 <meta property="og:description" content="${esc(t.description)}">
 <meta property="og:image" content="https://ovilo.app/assets/img/og.png">
@@ -360,7 +394,8 @@ function page(t, { store = APP_STORE_URL, release = RELEASE, now = Date.now() } 
 <link rel="icon" href="${b}assets/img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="${b}assets/img/icon-180.png">
 <link rel="preload" href="${b}assets/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${b}assets/site.css">${pre ? `
+<link rel="stylesheet" href="${b}assets/site.css">${appId ? `
+<script type="application/ld+json">${jsonLd(t, appId)}</script>` : ''}${pre ? `
 <script>
 // Desde el día de salida, el texto de reserva se va solo.
 ${releasedScript(release)}
@@ -606,6 +641,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(new URL('./es/index.html', import.meta.url), page(T.es));
   fs.mkdirSync(new URL('./s/', import.meta.url), { recursive: true });
   fs.writeFileSync(new URL('./s/index.html', import.meta.url), sharePage());
+  fs.writeFileSync(new URL('./sitemap.xml', import.meta.url), sitemap());
   for (const kind of LEGAL_KINDS) {
     for (const lang of ['en', 'es']) {
       const dir = new URL(`./${legalPath(kind, lang)}`, import.meta.url);
@@ -617,4 +653,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 }
 
 export const GAME_IDS = GAMES.map((g) => g.id);
+// Las dos portadas, con sus alternativas de idioma. Privacidad, soporte y `s/` no van: son `noindex`.
+export function sitemap() {
+  const urls = ['https://ovilo.app/', 'https://ovilo.app/es/'];
+  const alts = `<xhtml:link rel="alternate" hreflang="en" href="${urls[0]}"/><xhtml:link rel="alternate" hreflang="es" href="${urls[1]}"/><xhtml:link rel="alternate" hreflang="x-default" href="${urls[0]}"/>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls.map((u) => `  <url><loc>${u}</loc>${alts}</url>`).join('\n')}
+</urlset>
+`;
+}
+
 export { APP_STORE_URL, RELEASE, T, page, sharePage, legalPage, legalPath, LEGAL_KINDS };

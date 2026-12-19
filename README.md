@@ -102,3 +102,17 @@ El archivo `CNAME` (con `ovilo.app`) se agrega recién cuando el DNS responde: c
 cargado en Pages, la URL de github.io redirige a `ovilo.app`, y si el DNS no está el sitio queda
 inaccesible. `.app` sólo abre con HTTPS, así que el dominio tampoco abre hasta que GitHub emite el
 certificado.
+
+## Lo que leen los buscadores
+
+Las dos portadas llevan, además del título y la descripción:
+
+- `rel="canonical"` y `hreflang` (inglés, español y `x-default`).
+- El banner inteligente de Safari (`apple-itunes-app`): en iPhone y iPad, Safari ofrece abrir o
+  bajar la app arriba de la página. Ese toque va a la ficha **sin** `ct=web`, así que App Analytics
+  lo cuenta como tráfico web sin campaña.
+- Datos estructurados `MobileApplication` (schema.org), sin calificación: no se inventa.
+- `sitemap.xml` con las dos portadas (privacidad, soporte y `s/` son `noindex` y no van), anunciado
+  en `robots.txt`.
+
+Todo sale de `build.mjs`; el id de la app se saca de `APP_STORE_URL`.

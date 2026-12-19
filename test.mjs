@@ -282,9 +282,24 @@ describe('la reserva', () => {
         for (const re of PRE[lang]) assert.match(html, re);
         assert.equal(released(html, Date.parse(RELEASE)), true);
       }
-      // Nada de terceros: la única dirección de afuera es la ficha.
+      // Nada de terceros: la única dirección de afuera es la ficha. `schema.org` es el vocabulario de los
+      // datos estructurados (un nombre dentro del JSON, no un pedido).
       const hosts = [...html.matchAll(/https?:\/\/([^/"'\s]+)/g)].map((m) => m[1]);
-      assert.deepEqual([...new Set(hosts)].filter((h) => !['ovilo.app', 'apps.apple.com', 'www.w3.org'].includes(h)), []);
+      assert.deepEqual([...new Set(hosts)].filter((h) => !['ovilo.app', 'apps.apple.com', 'www.w3.org', 'schema.org'].includes(h)), []);
+      // El banner de Safari y los datos estructurados apuntan a la misma ficha.
+      assert.match(html, /<meta name="apple-itunes-app" content="app-id=6834930963">/);
+      const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)[1]);
+      assert.equal(ld['@type'], 'MobileApplication');
+      assert.equal(ld.installUrl, 'https://apps.apple.com/app/id6834930963');
+      assert.match(html, new RegExp(`<link rel="canonical" href="https://ovilo.app/${lang === 'es' ? 'es/' : ''}">`));
     }
   });
+});
+
+test('sitemap.xml: las dos portadas con sus idiomas, y robots.txt lo anuncia', () => {
+  const xml = fs.readFileSync(new URL('./sitemap.xml', import.meta.url), 'utf8');
+  assert.match(xml, /<loc>https:\/\/ovilo\.app\/<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/ovilo\.app\/es\/<\/loc>/);
+  assert.doesNotMatch(xml, /privacy|support|\/s\//);
+  assert.match(fs.readFileSync(new URL('./robots.txt', import.meta.url), 'utf8'), /^Sitemap: https:\/\/ovilo\.app\/sitemap\.xml$/m);
 });
